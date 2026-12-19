@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>SMB 硬盘共享</title><link rel="stylesheet" href="panel.css"></head>
+<body>
+<header class="top">
+  <div class="brand"><span class="mark" aria-hidden="true">▰</span><div><h1 id="paneTitle">SMB 硬盘共享</h1><p id="subtitle">浏览共享目录 · 用本机应用打开原件</p></div></div>
+
+  <button id="addShare" class="primary" type="button">＋ 添加 SMB</button>
+  <button id="returnFiles" type="button" hidden>返回文件</button>
+</header>
+<section id="jumpBox" class="jumpBox">
+  <details id="switchShare"><summary id="shareSummary">共享盘</summary><div id="quickShares" aria-label="切换共享盘"></div></details>
+  <p class="autoState"><span aria-hidden="true"></span>复制路径自动定位</p>
+  <form id="locateForm"><input id="locatePath" aria-label="文件或文件夹路径" placeholder="也可以粘贴完整路径" autocomplete="off" spellcheck="false"><button id="locate" type="submit">定位</button></form>
+</section>
+<section id="mountHome" hidden>
+  <div id="mountList" aria-label="已连接共享盘"></div>
+  <form id="connectForm">
+    <label for="server">SMB 地址</label>
+    <div class="connectRow"><input id="server" aria-label="SMB 地址" placeholder="smb://服务器/共享名" spellcheck="false" autocomplete="off"><button id="connectGo" class="primary" type="submit">连接共享</button></div>
+    <p id="connectNote">连接后会自动显示共享盘。</p>
+  </form>
+  <button id="detect" type="button">刷新</button>
+  <details id="pathMappings"><summary>路径对应关系（选填）</summary>
+    <p>远程路径和本机共享盘路径不同时，添加一条对应关系；相同就不用配置。</p>
+    <ul id="mappingList" aria-label="已配置的路径"></ul>
+    <form id="mappingForm">
+      <label for="remoteRoot">远程共享根路径</label>
+      <input id="remoteRoot" placeholder="例如 /Volumes/资料 或 D:\项目" spellcheck="false" required>
+      <label for="localShare">本机已连接的共享盘</label>
+      <select id="localShare" required></select>
+      <button id="addMapping" type="submit">添加</button>
+    </form>
+  </details>
+</section>
+<div class="toolbar" id="navigation" hidden>
+  <div class="segment" aria-label="导航"><button id="back" aria-label="返回上一位置" title="返回上一位置">‹</button><button id="forward" aria-label="前进到下一位置" title="前进到下一位置">›</button></div>
+  <button id="up" aria-label="上一级文件夹" title="上一级文件夹">↑</button>
+  <button id="reload" aria-label="刷新当前文件夹" title="刷新当前文件夹">↻</button>
+  <div class="segment views" aria-label="显示方式"><button id="list" title="列表视图" aria-label="列表视图" aria-pressed="true">☷</button><button id="grid" title="图标视图" aria-label="图标视图" aria-pressed="false">▦</button></div>
+</div>
+<nav id="crumb" aria-label="文件夹路径"></nav>
+<div class="filters" id="filters" hidden>
+  <label class="search"><span aria-hidden="true">⌕</span><input id="search" type="search" aria-label="搜索当前文件夹" placeholder="搜索当前文件夹"></label>
+  <select id="sort" aria-label="排序方式"><option value="name">名称</option><option value="newest">最近修改</option><option value="size">文件大小</option></select>
+</div>
+<div id="statusSlot"><div id="msg" role="status" aria-live="polite" hidden></div></div>
+<div class="columnHead" id="columns"><button type="button" data-sort="name">名称</button><button type="button" data-sort="newest">修改时间</button><button type="button" data-sort="size">大小</button></div>
+<ul id="files" aria-label="文件和文件夹"></ul>
+<footer class="footer" id="fileFooter" hidden><div><span id="count">正在读取…</span><span id="selection"></span></div><div class="controls"><button id="openAs" disabled>打开方式…</button><button id="open" class="primary" disabled>打开</button></div></footer>
+<dialog id="appDialog"><form method="dialog"><h2>打开方式</h2><label>这次使用<select id="onceApp"><option value="">跟随 macOS 默认应用</option></select></label><p>不会修改系统默认应用。</p><div class="controls"><button value="cancel">取消</button><button class="primary" value="open">打开</button></div></form></dialog>
+<script src="panel.js"></script>
+</body></html>
