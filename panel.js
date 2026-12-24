@@ -4,22 +4,36 @@ const fmt=new Intl.DateTimeFormat('zh-CN',{month:'2-digit',day:'2-digit',hour:'2
 const names=new Intl.Collator('zh-CN',{numeric:true,sensitivity:'base'});
 let dir='', rows=[], selected=null, busy=false, history=[''], index=0, view='list', rootLabel='共享目录', ready=false, clipped=false;
 const req=async(name,input)=>(await window.orca.host.call('plugin.request',{name,input})).output;
+let locateExpanded=false;
 let direction=1, mount='', mounts=[], appList=[], checking=0, managing=false;
-let shareLabels=new Map();
+let shareLabels=new Map(), shareEntries=[], connectionHistory=[];
 const lastMountKey='smb-originals.active-share.v1';
 const mappingKey='smb-originals.mappings.v1';
 let mappings=[];
 try{const stored=JSON.parse(localStorage.getItem(mappingKey)??'[]');if(Array.isArray(stored))mappings=stored.filter(r=>typeof r?.remote==='string'&&typeof r.mount==='string').slice(0,32);}catch{}
-function setMappings(values){
+async function setMappings(values){
  try{localStorage.setItem(mappingKey,JSON.stringify(values));}catch{throw Error('未能保存路径对应关系，请检查插件存储设置。');}
+ await req('setMappings',{mappings:values});
  mappings=values;renderMappings();
 }
-function msg(t='',error=false){const el=$('msg');if(el.textContent!==t)el.textContent=t;el.title=t;el.hidden=!t;el.classList.toggle('error',error);}
+function defaultStatus(){return mount&&!managing?'复制路径自动定位 · 直接打开共享原件':'选择或连接 SMB 共享';}
+function msg(t='',error=false){const el=$('msg');const value=t||defaultStatus();if(el.textContent!==value)el.textContent=value;el.title=value;el.hidden=false;el.classList.toggle('error',error);el.dataset.isDefault=String(!t);}
+function setLocatorExpanded(value,focus=false){
+ locateExpanded=!!value;buttons();
+ if(locateExpanded&&focus)$('locatePath').focus();
+}
+$('toggleLocator').onclick=()=>setLocatorExpanded(!locateExpanded,true);
+$('locatePath').addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();setLocatorExpanded(false);$('toggleLocator').focus();}});
+
 function buttons(){
  const showFiles=!!mount&&!managing;
  $('paneTitle').textContent=managing?'添加 SMB 共享':'SMB 硬盘共享';
  $('mountHome').hidden=showFiles;
- $('jumpBox').hidden=!showFiles;
+ $('jumpBox').hidden=!showFiles||!locateExpanded;
+ $('toggleLocator').setAttribute('aria-expanded',String(showFiles&&locateExpanded));
+ $('toggleLocator').setAttribute('aria-pressed',String(showFiles&&locateExpanded));
+ $('toggleLocator').title=locateExpanded?'收起定位':'手动定位';
+ if($('msg').dataset.isDefault==='true')msg();
  $('addShare').hidden=!showFiles;
  $('returnFiles').hidden=!mount||!managing;
  $('navigation').hidden=!showFiles;
@@ -38,8 +52,9 @@ function buttons(){
  $('openAs').disabled=busy||!selected||selected.dir;
  $('detect').disabled=busy;
  $('locate').disabled=busy;
+ $('toggleLocator').disabled=busy;
  $('connectGo').disabled=busy;
- for(const b of $('mountList').querySelectorAll('button'))b.disabled=busy;
+ for(const b of document.querySelectorAll('#mountList button,#connectionHistory button'))b.disabled=busy;
 
 }
 async function task(fn,{keepMessage=false}={}){if(busy)return;busy=true;buttons();if(!keepMessage)msg();try{await fn();}catch(e){msg(e.message||String(e),true);}finally{busy=false;buttons();}}
@@ -167,6 +182,8 @@ function mountName(p){return shareLabels.get(p)??(p.split('/').filter(Boolean).a
 async function readShares(){
  const result=await req('shares',{details:true});
  const entries=result.shares??[], total=new Map(), order=new Map();
+ shareEntries=entries;connectionHistory=result.history??connectionHistory;
+ renderConnectionHistory();
  for(const r of entries)total.set(r.name,(total.get(r.name)??0)+1);
  shareLabels=new Map(entries.map(r=>{
   const n=(order.get(r.name)??0)+1;order.set(r.name,n);
@@ -181,7 +198,8 @@ async function enter(p){
 function rememberMount(){try{localStorage.setItem(lastMountKey,mount);}catch{}}
 function renderShares(){
  const list=$('mountList'), quick=$('quickShares');list.replaceChildren();quick.replaceChildren();
- $('shareSummary').textContent=(mount?mountName(mount)+' · ':'')+mounts.length+' 个共享';
+ $('shareSummary').replaceChildren(make('span','shareName',mount?mountName(mount):'共享盘'),make('span','shareCount',' · '+mounts.length+' 盘'));
+ $('shareSummary').title=(mount?mountName(mount)+' · ':'')+mounts.length+' 个共享';
  $('switchShare').hidden=mounts.length<1;
  if(mounts.length)list.append(make('div','shareLabel','已连接的共享'));
  for(const p of mounts){
@@ -214,8 +232,21 @@ async function disconnectShare(p,label){
  showMounts();
  msg('已断开 '+label+'。');
 }
+function renderConnectionHistory(){
+ const list=$('connectionHistory');list.replaceChildren();
+ $('historySection').hidden=!connectionHistory.length;
+ for(const line of connectionHistory){
+  const wrapper=make('div','shareRow historyRow'), button=make('button','shareEntry'), remove=make('button','ejectShare','移除');
+  button.type=remove.type='button';button.title=line.address;remove.title='仅清除历史记录，不断开共享';
+  button.append(make('strong','',line.name),make('span','historyAddress',line.address));
+  button.disabled=remove.disabled=busy;
+  button.onclick=e=>{if(e.isTrusted)void task(()=>connectShare(line.address));};
+  remove.onclick=e=>{if(e.isTrusted)void task(async()=>{const r=await req('removeHistory',{address:line.address});connectionHistory=r.history??[];renderConnectionHistory();});};
+  wrapper.append(button,remove);list.append(wrapper);
+ }
+}
 function showMounts(){
- managing=true;$('switchShare').open=false;renderShares();renderMappings();buttons();
+ managing=true;locateExpanded=false;$('switchShare').open=false;renderShares();renderConnectionHistory();renderMappings();buttons();
 }
 $('addShare').onclick=()=>task(()=>refresh(true));
 $('returnFiles').onclick=()=>{if(mount){managing=false;buttons();msg();}};
@@ -238,7 +269,7 @@ $('mappingForm').onsubmit=e=>{
   const rule=await req('validateMapping',{remote:$('remoteRoot').value,mount:$('localShare').value});
   const values=mappings.filter(r=>r.remote!==rule.remote);
   if(values.length>=32)throw Error('最多可保存 32 条路径对应关系。');
-  setMappings([...values,rule]);$('remoteRoot').value='';
+  await setMappings([...values,rule]);$('remoteRoot').value='';
   msg('路径对应关系已保存。');
  });
 };
@@ -271,7 +302,7 @@ async function reveal(found){
     }
    }else{
     $('files').scrollTop=0;
-    msg('已定位共享文件夹。');
+    msg(found.missingFile?'已定位上一级文件夹，未找到复制路径中的文件。':'已定位共享文件夹。',!!found.missingFile);
    }
    rememberMount();renderShares();
   }catch(e){
@@ -285,24 +316,32 @@ $('locateForm').onsubmit=e=>{
  task(async()=>{
   const value=$('locatePath').value.trim();
   const found=value?await req('locatePath',{path:value,mappings}):await req('locateCopied',{mappings});
-  await reveal(found);$('locatePath').value='';
+  await reveal(found);$('locatePath').value='';setLocatorExpanded(false);
  });
 };
 let followTimer=null, lastClipboard=null, probing=false, watching=true;
 async function checkClipboard(){
- if(!watching||managing||document.visibilityState!=='visible'||probing||busy||$('appDialog').open)return;
+ if(!watching||document.visibilityState!=='visible'||probing||busy||$('appDialog').open)return;
  if(document.activeElement===$('locatePath')&&$('locatePath').value)return;
  probing=true;
  try{
+  const pending=await req('pendingLocate',{});
+  if(pending.found){
+   if(!busy&&document.visibilityState==='visible'){
+    await task(async()=>{await reveal(pending.found);await req('confirmLocate',{id:pending.id});});
+   }
+   return;
+  }
+  if(managing)return;
   const r=await req('watchClipboard',{after:lastClipboard,mappings});
   if(!watching||managing||document.visibilityState!=='visible'||busy||$('appDialog').open)return;
-  if(r.found&&!(mount===r.found.mount&&dir===r.found.dir&&(!r.found.file||selected?.name===r.found.file)))await task(()=>reveal(r.found));
+  if(r.found&&(r.found.missingFile||!(mount===r.found.mount&&dir===r.found.dir&&(!r.found.file||selected?.name===r.found.file))))await task(()=>reveal(r.found));
   lastClipboard=r.tag??lastClipboard;
  }catch{}finally{probing=false;}
 }
 function beginFollowing(){
  watching=true;
- if(!followTimer)followTimer=setInterval(checkClipboard,450);
+ if(!followTimer)followTimer=setInterval(checkClipboard,850);
  void checkClipboard();
 }
 document.addEventListener('visibilitychange',()=>void checkClipboard());
@@ -310,27 +349,39 @@ window.addEventListener('focus',()=>void checkClipboard());
 window.addEventListener('pagehide',()=>{watching=false;clearInterval(followTimer);followTimer=null;});
 window.addEventListener('pageshow',beginFollowing);
 $('detect').onclick=()=>task(()=>refresh(true));
+async function connectShare(address){
+ const before=(await readShares()).mounts??[];
+ const existing=shareEntries.find(r=>r.address===address);
+ if(existing){mounts=before;await enter(existing.mount);return;}
+ const connected=await req('connect',{address});
+ address=connected.address??address;
+ $('server').value='';
+ msg('请在 macOS 窗口完成连接，完成后会自动进入共享盘。');
+ const token=++checking;
+ void waitForMount(token,before,address);
+}
 $('connectForm').onsubmit=e=>{
- e.preventDefault();if(!e.isTrusted)return;
- task(async()=>{
-  const before=(await readShares()).mounts??[];
-  await req('connect',{address:$('server').value.trim()});
-  $('server').value='';
-  msg('请在 macOS 窗口完成连接，完成后会自动进入共享盘。');
-  const token=++checking;
-  void waitForMount(token,before);
- });
+ e.preventDefault();if(e.isTrusted)void task(()=>connectShare($('server').value.trim()));
 };
-async function waitForMount(token,before){
+async function waitForMount(token,before,address){
  try{
   for(let i=0;i<60&&checking===token;i++){
    await new Promise(r=>setTimeout(r,1000));
    const r=await readShares();
-   const added=(r.mounts??[]).find(x=>!before.includes(x));
+   const added=(r.shares??[]).find(x=>!before.includes(x.mount)&&(x.address===address||x.address?.startsWith(address+'/')))?.mount;
    if(added){if(busy)continue;await task(async()=>{mounts=r.mounts;await enter(added);});return;}
   }
   if(checking===token&&managing)msg('没有检测到新增共享盘。若已在 macOS 连好，点一下「刷新」。');
  }catch(e){if(checking===token&&managing)msg(e.message,true);}
 }
+async function initialize(){
+ const r=await req('getMappings',{});
+ if(Array.isArray(r.mappings)){mappings=r.mappings;try{localStorage.setItem(mappingKey,JSON.stringify(mappings));}catch{}}
+ else if(mappings.length)await req('setMappings',{mappings});
+ const auto=await req('getAutoReveal',{});$('autoReveal').checked=!!auto.enabled;
+ await refresh();
+}
+$('autoReveal').onchange=e=>{if(e.isTrusted)void task(async()=>{const r=await req('setAutoReveal',{enabled:$('autoReveal').checked});$('autoReveal').checked=!!r.enabled;});};
+try{window.orca.plugin.on('clipboard.located',()=>{void checkClipboard();});}catch{}
 render();
-void task(()=>refresh()).then(beginFollowing);
+void task(initialize).then(beginFollowing);

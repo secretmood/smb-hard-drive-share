@@ -2,11 +2,11 @@
   "manifestVersion": 2,
   "id": "smb-originals",
   "name": "SMB 硬盘共享",
-  "version": "0.4.13",
-  "description": "在 macOS 的 Orca 侧栏连接、浏览和断开 SMB 共享盘，支持多个共享盘切换、复制路径自动定位，以及用本机应用直接打开共享原件，无需下载副本。",
+  "version": "0.4.18",
+  "description": "在 macOS 的 Orca 侧栏浏览 SMB 多盘、复制路径自动定位和历史连接自动重连，支持浅深色、紧凑布局及本机默认应用直接打开原件，无需下载副本。",
   "license": "MIT",
   "engines": {
-    "orca": ">=1.4.248"
+    "orca": ">=1.4.320"
   },
   "execution": "trusted-worker",
   "main": "main.mjs",
@@ -18,9 +18,40 @@
         "entry": "panel.html",
         "icon": "folder"
       }
+    ],
+    "settings": [
+      {
+        "key": "autoReveal",
+        "title": "复制路径后自动打开插件",
+        "description": "开启后仅在本机检查剪贴板中符合已挂载 SMB 路径的文本，匹配真实共享文件夹才切到本插件；文件不存在时定位上一级文件夹并提醒。若共享盘未挂载，仅按唯一匹配的成功连接历史请求 macOS 重连。不会记录或上传剪贴板内容。",
+        "type": "boolean",
+        "default": false
+      }
+    ],
+    "commands": [
+      {
+        "id": "smb.show",
+        "title": "打开 SMB 硬盘共享"
+      }
+    ],
+    "statusBarItems": [
+      {
+        "id": "smb",
+        "command": "smb.show",
+        "text": "SMB",
+        "icon": "folder",
+        "tooltip": "打开 SMB 硬盘共享"
+      }
     ]
   },
-  "capabilities": [],
+  "capabilities": [
+    {
+      "kind": "storage:own"
+    },
+    {
+      "kind": "settings:own"
+    }
+  ],
   "pluginApi": 1,
   "cover": {
     "path": "images/cover.png",
